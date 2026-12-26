@@ -341,23 +341,16 @@ function finishNote() {
 }
 
 // 瀏覽器正常離開時保存
+// 瀏覽器離開時只保存草稿，不重複新增筆記
 window.addEventListener("pagehide", () => {
-  if (editing) {
-    const value = document.getElementById("content").value;
+  if (!editing) return;
 
-    if (value.trim()) {
-      if (editId === null) {
-        notes.unshift({
-          id: Date.now(),
-          content: value
-        });
-      } else {
-        const note = notes.find(n => n.id === editId);
-        if (note) note.content = value;
-      }
+  const value = document.getElementById("content").value;
 
-      saveNotes();
-    }
+  if (value.trim()) {
+    localStorage.setItem(DRAFT_KEY, value);
+  } else {
+    localStorage.removeItem(DRAFT_KEY);
   }
 });
 
