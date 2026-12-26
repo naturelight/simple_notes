@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport"
+ content="width=device-width, initial-scale=1.0,
+ maximum-scale=1.0, user-scalable=no">
+
+<title>我的筆記</title>
+
+<style>
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: #f5f6f8;
+  color: #222;
+  font-family: Arial, sans-serif;
+}
+
+header {
+  height: 85px;
+  padding: 12px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: white;
+  position: sticky;
+  top: 0;
+  z-index: 5;
+}
+
+h1 {
+  font-size: 30px;
+  margin: 0;
+}
+
+button {
+  border: none;
+  cursor: pointer;
+  font-size: 24px;
+  font-weight: bold;
+}
+
+.add-btn {
+  width: 62px;
+  height: 62px;
+  border-radius: 50%;
+  background: #2878d0;
+  color: white;
+  font-size: 42px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#notes {
+  padding: 15px;
+}
+
+.note {
+  background: white;
+  border-radius: 14px;
+  padding: 22px;
+  margin-bottom: 14px;
+  font-size: 23px;
+  line-height: 1.6;
+  min-height: 75px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  touch-action: pan-y;
+  box-shadow: 0 2px 5px #00000010;
+}
+
+.empty {
+  text-align: center;
+  color: #888;
+  font-size: 22px;
+  margin-top: 100px;
+}
+
+#editor {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: white;
+  z-index: 10;
+  flex-direction: column;
+}
+
+.editor-header {
+  height: 80px;
+  padding: 10px 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid #ddd;
+}
+
+.back-btn {
+  background: #eee;
+  border-radius: 12px;
+  padding: 12px 18px;
+  font-size: 22px;
+}
+
+.save-btn {
+  background: #2878d0;
+  color: white;
+  border-radius: 12px;
+  padding: 12px 24px;
+  font-size: 22px;
+}
+
+textarea {
+  flex: 1;
+  border: none;
+  outline: none;
+  resize: none;
+  padding: 25px 20px;
+  font-size: 25px;
+  line-height: 1.7;
+  font-family: inherit;
+}
+
+textarea::placeholder {
+  color: #aaa;
+}
+
+.confirm-bg {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: #0008;
+  z-index: 20;
+  align-items: center;
+  justify-content: center;
+}
+
+.confirm-box {
+  background: white;
+  width: 85%;
+  max-width: 380px;
+  padding: 25px;
+  border-radius: 18px;
+  text-align: center;
+}
+
+.confirm-box h2 {
+  font-size: 26px;
+}
+
+.confirm-box p {
+  font-size: 21px;
+}
+
+.confirm-buttons {
+  display: flex;
+  gap: 12px;
+  margin-top: 25px;
+}
+
+.confirm-buttons button {
+  flex: 1;
+  padding: 15px 5px;
+  border-radius: 12px;
+}
+
+.cancel {
+  background: #ddd;
+}
+
+.delete {
+  background: #d93636;
+  color: white;
+}
+</style>
+</head>
+
+<body>
+
+<header>
+  <h1>我的筆記</h1>
+  <button class="add-btn"
+    onclick="newNote()">＋</button>
+</header>
+
+<div id="notes"></div>
+
+<!-- 編輯畫面 -->
+<div id="editor">
+  <div class="editor-header">
+    <button class="back-btn"
+      onclick="finishNote()">返回</button>
+
+    <button class="save-btn"
+      onclick="finishNote()">完成</button>
+  </div>
+
+  <textarea id="content"
+    placeholder="直接輸入筆記內容..."
+    oninput="saveDraft()"></textarea>
+</div>
+
+<!-- 刪除確認 -->
+<div class="confirm-bg" id="confirm">
+  <div class="confirm-box">
+    <h2>確定要刪除嗎？</h2>
+    <p>刪除後將無法復原。</p>
+
+    <div class="confirm-buttons">
+      <button class="cancel"
+        onclick="closeConfirm()">取消</button>
+
+      <button class="delete"
+        onclick="deleteNote()">刪除</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const STORAGE_KEY = "simple_notes";
+const DRAFT_KEY = "simple_notes_draft";
+
+let notes = [];
+let editing = false;
+let editId = null;
+let deleteId = null;
+
+function loadData() {
+  try {
+    notes = JSON.parse(
+      localStorage.getItem(STORAGE_KEY) || "[]"
+    );
+  } catch {
+    notes = [];
+  }
+
+  // 恢復上次未正常結束的編輯
+  const draft = localStorage.getItem(DRAFT_KEY);
+
+  if (draft && draft.trim()) {
+    notes.unshift({
+      id: Date.now(),
+      content: draft
+    });
+
+    saveNotes();
+  }
+
+  localStorage.removeItem(DRAFT_KEY);
+  render();
+}
+
+function saveNotes() {
+  localStorage.setItem(
+    STORAGE_KEY,
+    JSON.stringify(notes)
+  );
+}
+
+function newNote() {
+  editing = true;
+  editId = null;
+
+  document.getElementById("content").value = "";
+  document.getElementById("editor").style.display = "flex";
+
+  document.getElementById("content").focus();
+}
+
+function editNote(id) {
+  const note = notes.find(n => n.id === id);
+  if (!note) return;
+
+  editing = true;
+  editId = id;
+
+  document.getElementById("content").value =
+    note.content;
+
+  document.getElementById("editor").style.display = "flex";
+}
+
+function saveDraft() {
+  const value = document.getElementById("content").value;
+
+  if (value.trim()) {
+    localStorage.setItem(DRAFT_KEY, value);
+  } else {
+    localStorage.removeItem(DRAFT_KEY);
+  }
+
+  // 編輯既有筆記時也立即儲存
+  if (editId !== null) {
+    const note = notes.find(n => n.id === editId);
+    if (note) {
+      note.content = value;
+      saveNotes();
+    }
+  }
+}
+
+function finishNote() {
+  if (!editing) return;
+
+  const value = document.getElementById("content").value;
+
+  if (value.trim()) {
+    if (editId === null) {
+      notes.unshift({
+        id: Date.now(),
+        content: value
+      });
+    } else {
+      const note = notes.find(n => n.id === editId);
+      if (note) note.content = value;
+    }
+
+    saveNotes();
+  } else if (editId !== null) {
+    const note = notes.find(n => n.id === editId);
+    if (note) {
+      note.content = "";
+      notes = notes.filter(n => n.content.trim());
+      saveNotes();
+    }
+  }
+
+  localStorage.removeItem(DRAFT_KEY);
+
+  editing = false;
+  editId = null;
+
+  document.getElementById("editor").style.display = "none";
+  document.getElementById("content").blur();
+
+  render();
+}
+
+// 瀏覽器正常離開時保存
+window.addEventListener("pagehide", () => {
+  if (editing) {
+    const value = document.getElementById("content").value;
+
+    if (value.trim()) {
+      if (editId === null) {
+        notes.unshift({
+          id: Date.now(),
+          content: value
+        });
+      } else {
+        const note = notes.find(n => n.id === editId);
+        if (note) note.content = value;
+      }
+
+      saveNotes();
+    }
+  }
+});
+
+// 顯示筆記
+function render() {
+  const container = document.getElementById("notes");
+  container.innerHTML = "";
+
+  if (notes.length === 0) {
+    container.innerHTML =
+      '<div class="empty">按右上角 ＋ 新增筆記</div>';
+    return;
+  }
+
+  notes.forEach(note => {
+    const item = document.createElement("div");
+    item.className = "note";
+    item.textContent = note.content;
+
+    item.addEventListener("click", () => {
+      if (!swiped) editNote(note.id);
+    });
+
+    let startX = 0;
+    let swiped = false;
+
+    item.addEventListener("touchstart", e => {
+      startX = e.changedTouches[0].screenX;
+      swiped = false;
+    }, { passive: true });
+
+    item.addEventListener("touchend", e => {
+      const endX = e.changedTouches[0].screenX;
+      const distance = endX - startX;
+
+      if (Math.abs(distance) > 65) {
+        swiped = true;
+        showConfirm(note.id);
+      }
+
+      setTimeout(() => swiped = false, 300);
+    }, { passive: true });
+
+    container.appendChild(item);
+  });
+}
+
+// 刪除確認
+function showConfirm(id) {
+  deleteId = id;
+  document.getElementById("confirm").style.display = "flex";
+}
+
+function closeConfirm() {
+  deleteId = null;
+  document.getElementById("confirm").style.display = "none";
+}
+
+function deleteNote() {
+  if (deleteId !== null) {
+    notes = notes.filter(n => n.id !== deleteId);
+    saveNotes();
+  }
+
+  closeConfirm();
+  render();
+}
+
+loadData();
+</script>
+
+</body>
+</html>
